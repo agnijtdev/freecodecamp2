@@ -1,34 +1,69 @@
-// index.js
-// where your node app starts
-
-// init project
 require('dotenv').config();
-var express = require('express');
-var app = express();
+const express = require('express');
+const cors = require('cors');
+const bodyParser = require('body-parser');
+const app = express();
+const mongoose=require('mongoose');
+// Basic Configuration
+const port = process.env.PORT || 3000;
 
-// enable CORS (https://en.wikipedia.org/wiki/Cross-origin_resource_sharing)
-// so that your API is remotely testable by FCC
-var cors = require('cors');
-app.use(cors({ optionsSuccessStatus: 200 })); // some legacy browsers choke on 204
+app.use(cors());
 
-// http://expressjs.com/en/starter/static-files.html
-app.use(express.static('public'));
+app.use('/public', express.static(`${process.cwd()}/public`));
 
-// http://expressjs.com/en/starter/basic-routing.html
-app.get('/', function (req, res) {
-  res.sendFile(__dirname + '/views/index.html');
+app.get('/', function(req, res) {
+  res.sendFile(process.cwd() + '/views/index.html');
 });
 
-// your first API endpoint...
-app.get('/api/hello', function (req, res) {
+// Your first API endpoint
+let Url;
+const MONGO=process.env.MONGO_URI;
+mongoose.connect(MONGO)
+  .then(() => console.log("✅ Connected to MongoDB"))
+  .catch(err => console.error("❌ MongoDB connection error:", err));
+const shortUrl=new mongoose.Schema({
+  ol:String,
+  sl:Number
+
+})
+Url=mongoose.model("Url",shortUrl);
+
+app.get('/api/hello', function(req, res) {
   res.json({ greeting: 'hello API' });
 });
 
-// listen for requests :)
-var listener = app.listen(process.env.PORT || 3000, function () {
-  console.log('Your app is listening on port ' + listener.address().port);
+app.listen(port, function() {
+  console.log(`Listening on port ${port}`);
 });
+const dns = require('dns');
+app.use(bodyParser.urlencoded({extended:false}));
+app.post('/api/shorturl',(req,res)=>{
+  const inpurl=req.body.url;
+  const url=new URL(inpurl);
+  dns.lookup(url.hostname,(err)=>{
+    if(err) return res.json({error: 'invalid url'});
+      const short_url=Math.floor(Math.random()*10000);
+    res.json({ original_url: inpurl, short_url: short_url });
 
-app.get('/api/whoami', function (req, res) {
-  res.json({ 'ipaddress': req.headers['x-forwarded-for'] || req.socket.remoteAddress,'language':req.headers['accept-language'] ,'software':req.headers['user-agent'] });
+ const urlDoc = new Url({ ol: inpurl, sl: short_url });
+urlDoc.save()
+  .then(() => console.log("✅ Saved URL"))
+  .catch(err => console.error(err));
+
+
+  })
+  
+  
+
+})
+
+app.get('/api/shorturl/:short_url', (req,res)=>{
+  const surl = req.params.short_url;
+
+  Url.findOne({ sl: surl })
+    .then(data => {
+      if (!data) return res.json({ error: 'invalid url' });
+      res.redirect(data.ol);
+    })
+    .catch(err => res.json({ error: 'server error' }));
 });
